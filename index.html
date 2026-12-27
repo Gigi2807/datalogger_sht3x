@@ -2,84 +2,453 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Datalogger SHT3x — Controllo BLE</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Datalogger SHT3x — Plancia BLE</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 520px; margin: 16px auto; padding: 0 12px; background: #f6f7f9; color: #1a1f29; }
-    h2 { margin: 0 0 12px; font-size: 1.2rem; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-    button { flex: 1; min-width: 95px; padding: 11px 10px; border: 0; border-radius: 8px; font-weight: 600; font-size: 0.92rem; cursor: pointer; background: #1f6feb; color: #fff; }
-    button.sec { background: #4b5563; }
-    button.ok  { background: #15803d; }
-    button.err { background: #b91c1c; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    input { flex: 2; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; }
-    #log { background: #111827; color: #e5e7eb; padding: 10px; border-radius: 8px; height: 240px; overflow-y: auto; font: 12.5px/1.4 monospace; white-space: pre-wrap; }
+    :root {
+      --bg: #f3f5f9;
+      --card: #ffffff;
+      --border: #dce2ec;
+      --text: #161e2e;
+      --muted: #5b667a;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --ok: #15803d;
+      --ok-soft: #ecfdf5;
+      --err: #b91c1c;
+      --err-soft: #fef2f2;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --accent: #0f766e;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 12px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .wrap { max-width: 640px; margin: 0 auto 28px; display: flex; flex-direction: column; gap: 12px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .card-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 0 10px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+    }
+
+    /* Header connessione */
+    .header-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 1.15rem; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;
+      background: #e5e7eb; color: #374151;
+    }
+    .pill.online { background: var(--ok-soft); color: var(--ok); }
+    .pill.logging { background: var(--err-soft); color: var(--err); }
+    .pill.warn { background: var(--warn-soft); color: var(--warn); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .row + .row { margin-top: 8px; }
+
+    button {
+      border: 0; border-radius: 9px; padding: 10px 12px;
+      font-weight: 650; font-size: 0.9rem; cursor: pointer;
+      background: var(--primary); color: #fff;
+      transition: opacity 0.15s, transform 0.05s;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    button.ok { background: var(--ok); }
+    button.err { background: var(--err); }
+    button.warn { background: #c2410c; }
+    button.sec { background: #475569; }
+    button.ghost { background: #e2e8f0; color: #1e293b; }
+    button.flex1 { flex: 1; min-width: 110px; }
+
+    input[type="text"], input[type="datetime-local"] {
+      flex: 1; min-width: 140px; padding: 9px 10px;
+      border: 1px solid #cbd5e1; border-radius: 9px;
+      font-size: 0.92rem; background: #fff; color: var(--text);
+    }
+    label.check {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 0.84rem; color: var(--muted); cursor: pointer; user-select: none;
+    }
+
+    /* Griglia telemetria */
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .metric {
+      background: #f8fafc; border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 8px; text-align: center;
+    }
+    .metric-label { font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .metric-val { font-size: 1.38rem; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .metric-t .metric-val { color: #c2410c; }
+    .metric-rh .metric-val { color: #1d4ed8; }
+    .metric-td .metric-val { color: #0f766e; }
+
+    canvas#chart {
+      width: 100%; height: 150px; display: block;
+      margin-top: 10px; background: #fcfdff;
+      border: 1px solid var(--border); border-radius: 9px;
+    }
+
+    /* Status grid */
+    .status-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; font-size: 0.85rem; }
+    .st-item { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; }
+    .st-item span { display: block; font-size: 0.7rem; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+    .st-item strong { display: block; margin-top: 2px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.86rem; word-break: break-all; }
+    .st-item.full { grid-column: 1 / -1; }
+    .st-item.alert { background: var(--warn-soft); border-color: #f59e0b; }
+
+    /* Mode cards */
+    .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .mode-btn {
+      flex-direction: column; align-items: center; text-align: center;
+      padding: 10px 6px; border: 2px solid var(--border);
+      background: #f8fafc; color: var(--text);
+    }
+    .mode-btn .m-name { font-size: 0.92rem; font-weight: 800; }
+    .mode-btn .m-rate { font-size: 0.78rem; font-weight: 700; color: var(--primary); }
+    .mode-btn .m-desc { font-size: 0.7rem; font-weight: 500; color: var(--muted); }
+    .mode-btn.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12);
+    }
+
+    /* Terminale */
+    #log {
+      background: #0f172a; color: #e2e8f0;
+      border-radius: 9px; padding: 10px;
+      height: 210px; overflow-y: auto;
+      font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .log-tx { color: #7dd3fc; }
+    .log-err { color: #fca5a5; }
+    .log-ok { color: #86efac; }
+    .log-sys { color: #fde68a; }
+
+    @media (max-width: 420px) {
+      .metrics { grid-template-columns: 1fr 1fr; }
+      .metric-td { grid-column: 1 / -1; }
+      .modes { grid-template-columns: 1fr; }
+      .mode-btn { flex-direction: row; justify-content: space-between; padding: 10px 12px; }
+    }
   </style>
 </head>
 <body>
-  <h2>Datalogger SHT3x (HC-02 BLE)</h2>
+  <div class="wrap">
 
-  <div class="row">
-    <button id="btnConn" onclick="connectBLE()">Connetti HC-02</button>
-    <button id="btnSync" class="ok" onclick="syncTime()" disabled>TIME SYNC</button>
-    <button id="btnStat" class="sec" onclick="sendCmd('STATUS')" disabled>STATUS</button>
+    <!-- 1. CONNESSIONE -->
+    <div class="card">
+      <div class="header-top">
+        <h1>Datalogger SHT3x</h1>
+        <span id="connPill" class="pill"><span class="dot"></span> Disconnesso</span>
+      </div>
+      <div class="row" style="margin-top: 10px;">
+        <button id="btnConnect" class="flex1" onclick="toggleConnection()">Connetti HC-02</button>
+        <button id="btnStatusTop" class="sec ctrl" onclick="sendCmd('STATUS')" disabled>STATUS</button>
+        <button id="btnSyncTop" class="ok ctrl" onclick="syncTimeNow()" disabled>TIME SYNC</button>
+      </div>
+      <div class="row" style="margin-top: 8px;">
+        <label class="check">
+          <input type="checkbox" id="chkAutoSync" checked />
+          Sincronizza ora telefono e leggi STATUS automaticamente alla connessione
+        </label>
+      </div>
+    </div>
+
+    <!-- 2. TELEMETRIA LIVE + GRAFICO -->
+    <div class="card">
+      <div class="card-title">
+        <span>Telemetria Live</span>
+        <button class="ghost" style="padding: 4px 8px; font-size: 0.74rem;" onclick="clearChart()">Pulisci grafico</button>
+      </div>
+      <div class="metrics">
+        <div class="metric metric-t">
+          <div class="metric-label">Temperatura</div>
+          <div id="valT" class="metric-val">-- °C</div>
+        </div>
+        <div class="metric metric-rh">
+          <div class="metric-label">Umidità Rel.</div>
+          <div id="valRH" class="metric-val">-- %</div>
+        </div>
+        <div class="metric metric-td">
+          <div class="metric-label">Punto Rugiada</div>
+          <div id="valTd" class="metric-val">-- °C</div>
+        </div>
+      </div>
+      <canvas id="chart" width="600" height="150"></canvas>
+    </div>
+
+    <!-- 3. STATO SISTEMA (STATUS) -->
+    <div class="card">
+      <div class="card-title">
+        <span>Stato Datalogger</span>
+        <button class="sec ctrl" style="padding: 5px 10px; font-size: 0.76rem;" onclick="sendCmd('STATUS')" disabled>Aggiorna STATUS</button>
+      </div>
+      <div class="status-grid">
+        <div class="st-item">
+          <span>Stato / File</span>
+          <strong id="stState">--</strong>
+        </div>
+        <div class="st-item">
+          <span>Modalità Attiva</span>
+          <strong id="stMode">--</strong>
+        </div>
+        <div class="st-item">
+          <span>Sensore SHT3x</span>
+          <strong id="stSht">--</strong>
+        </div>
+        <div class="st-item">
+          <span>Campioni Salvati (N)</span>
+          <strong id="stCount">--</strong>
+        </div>
+        <div id="stRtcBox" class="st-item full">
+          <span>Orologio RTC (DS3231)</span>
+          <strong id="stRtc">--</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. MODALITA' DI ACQUISIZIONE -->
+    <div class="card">
+      <div class="card-title">
+        <span>Modalità di Acquisizione</span>
+        <span id="modeHint" style="font-size: 0.72rem; font-weight: 600; text-transform: none;">Selezionabile in IDLE</span>
+      </div>
+      <div class="modes">
+        <button id="modeBtn1" class="mode-btn ctrl mode-ctrl" onclick="selectMode(1)" disabled>
+          <span class="m-name">MODE 1</span>
+          <span class="m-rate">1 camp. / 30 s</span>
+          <span class="m-desc">Indoor · BT live ON</span>
+        </button>
+        <button id="modeBtn2" class="mode-btn ctrl mode-ctrl" onclick="selectMode(2)" disabled>
+          <span class="m-name">MODE 2</span>
+          <span class="m-rate">1 Hz (1 s)</span>
+          <span class="m-desc">Outdoor · BT live ON</span>
+        </button>
+        <button id="modeBtn3" class="mode-btn ctrl mode-ctrl" onclick="selectMode(3)" disabled>
+          <span class="m-name">MODE 3</span>
+          <span class="m-rate">10 Hz (100 ms)</span>
+          <span class="m-desc">Veloce · BT live OFF</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 5. REGISTRAZIONE MICROSD -->
+    <div class="card">
+      <div class="card-title">
+        <span>Registrazione MicroSD</span>
+        <span id="recBadge" class="pill" style="display:none;"><span class="dot"></span> REC</span>
+      </div>
+      <div class="row">
+        <input id="fileName" type="text" maxlength="8" placeholder="Nome file opz. (max 8 car., es. CANTINA)" oninput="sanitizeFilename(this)" />
+      </div>
+      <div class="row">
+        <button id="btnStart" class="ok flex1 ctrl" onclick="startLogging()" disabled>START Registrazione</button>
+        <button id="btnStop" class="err flex1 ctrl" onclick="stopLogging()" disabled>STOP &amp; Salva</button>
+      </div>
+    </div>
+
+    <!-- 6. OROLOGIO RTC & DIAGNOSTICA -->
+    <div class="card">
+      <div class="card-title"><span>Orologio RTC &amp; Diagnostica</span></div>
+      <div class="row">
+        <button class="ok flex1 ctrl" onclick="syncTimeNow()" disabled>TIME SYNC (Ora Telefono)</button>
+        <button id="btnHeater" class="warn flex1 ctrl" onclick="triggerHeater()" disabled>HEATER (Test 5 s)</button>
+      </div>
+      <div class="row" style="margin-top: 10px;">
+        <input id="manualTime" type="datetime-local" step="1" />
+        <button class="sec ctrl" onclick="sendManualTime()" disabled>Imposta Manuale</button>
+      </div>
+    </div>
+
+    <!-- 7. TERMINALE SERIALE COMPLETO -->
+    <div class="card">
+      <div class="card-title">
+        <span>Terminale Bluetooth</span>
+        <div class="row" style="gap: 6px;">
+          <button class="ghost ctrl" style="padding: 4px 8px; font-size: 0.74rem;" onclick="sendCmd('HELP')" disabled>HELP</button>
+          <button class="ghost" style="padding: 4px 8px; font-size: 0.74rem;" onclick="downloadLog()">Scarica .txt</button>
+          <button class="ghost" style="padding: 4px 8px; font-size: 0.74rem;" onclick="clearLog()">Pulisci</button>
+        </div>
+      </div>
+      <div id="log"></div>
+      <div class="row" style="margin-top: 8px;">
+        <input id="rawCmd" type="text" placeholder="Comando manuale (es. STATUS, MODE 2)..." onkeydown="if(event.key==='Enter') sendRawInput();" />
+        <button class="ctrl" onclick="sendRawInput()" disabled>Invia</button>
+      </div>
+    </div>
+
   </div>
-
-  <div class="row">
-    <input id="fileName" placeholder="Nome file opzionale (es. TEST01)" maxlength="8" />
-    <button id="btnStart" class="ok" onclick="startLog()" disabled>START</button>
-    <button id="btnStop"  class="err" onclick="sendCmd('STOP')" disabled>STOP</button>
-  </div>
-
-  <div class="row">
-    <button class="sec ctrl" onclick="sendCmd('MODE 1')" disabled>MODE 1 (30s)</button>
-    <button class="sec ctrl" onclick="sendCmd('MODE 2')" disabled>MODE 2 (1Hz)</button>
-    <button class="sec ctrl" onclick="sendCmd('MODE 3')" disabled>MODE 3 (10Hz)</button>
-    <button class="sec ctrl" onclick="sendCmd('HEATER')" disabled>HEATER</button>
-  </div>
-
-  <div id="log">Premi "Connetti HC-02" per iniziare.\n</div>
 
   <script>
-    // Servizi UART BLE usati dalle diverse revisioni di HC-02 / HM-10
     const CANDIDATE_SERVICES = [
       '0000ffe0-0000-1000-8000-00805f9b34fb',
       '49535343-fe7d-4ae5-8fa9-9fafd205e455',
       '0000fff0-0000-1000-8000-00805f9b34fb'
     ];
 
-    let rxChar = null; // Scrittura verso HC-02
-    let txChar = null; // Notifiche da HC-02
-    const dec = new TextDecoder();
-    const enc = new TextEncoder();
+    let bleDevice = null;
+    let rxChar = null;
+    let txChar = null;
+    let rxLineBuf = '';
+    let isConnected = false;
+    let isLogging = false;
+    let activeMode = null;
 
-    function appendLog(msg) {
+    // Coda seriale BLE per evitare collisioni GATT
+    const txQueue = [];
+    let txBusy = false;
+
+    // Dati grafico e storico testo
+    const MAX_POINTS = 120;
+    const seriesT = [];
+    const seriesRH = [];
+    const plainLogLines = [];
+    let heaterTimer = null;
+
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+
+    // Inizializzazione UI
+    (function init() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      document.getElementById('manualTime').value =
+        `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      appendLog('Premi "Connetti HC-02" per iniziare (Chrome Android / Bluefy iOS).', 'sys');
+      drawChart();
+    })();
+
+    function appendLog(text, cls = '') {
       const box = document.getElementById('log');
-      box.textContent += msg;
+      const span = document.createElement('div');
+      if (cls) span.className = 'log-' + cls;
+      span.textContent = text;
+      box.appendChild(span);
       box.scrollTop = box.scrollHeight;
+      plainLogLines.push(text);
     }
 
-    function setConnected(ok) {
-      ['btnSync', 'btnStat', 'btnStart', 'btnStop'].forEach(id => document.getElementById(id).disabled = !ok);
-      document.querySelectorAll('.ctrl').forEach(b => b.disabled = !ok);
+    function clearLog() {
+      document.getElementById('log').innerHTML = '';
+      plainLogLines.length = 0;
+    }
+
+    function downloadLog() {
+      if (!plainLogLines.length) return;
+      const blob = new Blob([plainLogLines.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `datalogger_log_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function sanitizeFilename(el) {
+      el.value = el.value.toUpperCase().replace(/[^A-Z0-9_]/g, '').slice(0, 8);
+    }
+
+    function updateUiState() {
+      const pill = document.getElementById('connPill');
+      const btnConn = document.getElementById('btnConnect');
+      const recBadge = document.getElementById('recBadge');
+
+      if (!isConnected) {
+        pill.className = 'pill';
+        pill.innerHTML = '<span class="dot"></span> Disconnesso';
+        btnConn.textContent = 'Connetti HC-02';
+        btnConn.className = 'flex1';
+      } else if (isLogging) {
+        pill.className = 'pill logging';
+        pill.innerHTML = '<span class="dot"></span> Connesso · LOGGING';
+        btnConn.textContent = 'Disconnetti';
+        btnConn.className = 'flex1 sec';
+      } else {
+        pill.className = 'pill online';
+        pill.innerHTML = '<span class="dot"></span> Connesso · IDLE';
+        btnConn.textContent = 'Disconnetti';
+        btnConn.className = 'flex1 sec';
+      }
+
+      document.querySelectorAll('.ctrl').forEach(el => { el.disabled = !isConnected; });
+
+      // Disabilita cambio MODE durante la registrazione
+      document.querySelectorAll('.mode-ctrl').forEach(el => {
+        el.disabled = !isConnected || isLogging;
+      });
+      document.getElementById('modeHint').textContent = isLogging
+        ? 'Ferma prima con STOP per cambiare'
+        : 'Selezionabile in IDLE';
+
+      recBadge.style.display = (isConnected && isLogging) ? 'inline-flex' : 'none';
+      recBadge.className = 'pill logging';
+
+      for (let m = 1; m <= 3; m++) {
+        document.getElementById('modeBtn' + m).classList.toggle('active', activeMode === m);
+      }
+    }
+
+    async function toggleConnection() {
+      if (isConnected && bleDevice && bleDevice.gatt.connected) {
+        bleDevice.gatt.disconnect();
+        return;
+      }
+      await connectBLE();
     }
 
     async function connectBLE() {
+      if (!navigator.bluetooth) {
+        appendLog('[Errore] Web Bluetooth non supportato da questo browser. Usa Chrome su Android o Bluefy su iOS.', 'err');
+        return;
+      }
       try {
-        const device = await navigator.bluetooth.requestDevice({
+        bleDevice = await navigator.bluetooth.requestDevice({
           acceptAllDevices: true,
           optionalServices: CANDIDATE_SERVICES
         });
-        device.addEventListener('gattserverdisconnected', () => {
-          appendLog('\n[Disconnesso]\n');
-          setConnected(false);
+
+        bleDevice.addEventListener('gattserverdisconnected', () => {
+          isConnected = false;
+          isLogging = false;
+          rxChar = null;
+          txChar = null;
+          txQueue.length = 0;
+          txBusy = false;
+          appendLog('[Disconnesso dal modulo HC-02]', 'sys');
+          updateUiState();
         });
 
-        appendLog(`Connessione a ${device.name || 'HC-02'}...\n`);
-        const server = await device.gatt.connect();
+        appendLog(`[Connessione a ${bleDevice.name || 'dispositivo BLE'}...]`, 'sys');
+        const server = await bleDevice.gatt.connect();
 
-        rxChar = null; txChar = null;
+        rxChar = null;
+        txChar = null;
         for (const uuid of CANDIDATE_SERVICES) {
           try {
             const svc = await server.getPrimaryService(uuid);
@@ -92,48 +461,319 @@
           } catch (_) {}
         }
 
-        if (!rxChar) throw new Error('Caratteristica UART BLE non trovata su questo modulo.');
+        if (!rxChar) {
+          throw new Error('Caratteristica UART BLE non trovata su questo dispositivo.');
+        }
+
         if (txChar) {
           await txChar.startNotifications();
-          txChar.addEventListener('characteristicvaluechanged', e => {
-            appendLog(dec.decode(e.target.value));
-          });
+          txChar.addEventListener('characteristicvaluechanged', onBleData);
         }
 
-        appendLog('[Connesso!]\n');
-        setConnected(true);
-      } catch (err) {
-        appendLog(`[Errore] ${err.message}\n`);
-      }
-    }
+        isConnected = true;
+        rxLineBuf = '';
+        appendLog('[Connesso!]', 'ok');
+        updateUiState();
 
-    async function sendCmd(cmd) {
-      if (!rxChar) return;
-      const bytes = enc.encode(cmd + '\n');
-      appendLog(`> ${cmd}\n`);
-      // Spezza in blocchi da 20 byte (limite MTU standard BLE 4.0)
-      for (let i = 0; i < bytes.length; i += 20) {
-        const chunk = bytes.slice(i, i + 20);
-        if (rxChar.properties.writeWithoutResponse) {
-          await rxChar.writeValueWithoutResponse(chunk);
+        if (document.getElementById('chkAutoSync').checked) {
+          syncTimeNow();
         } else {
-          await rxChar.writeValue(chunk);
+          sendCmd('STATUS');
         }
-        await new Promise(r => setTimeout(r, 35));
+      } catch (err) {
+        appendLog(`[Errore] ${err.message}`, 'err');
       }
     }
 
-    function syncTime() {
-      const d = new Date();
-      const pad = n => String(n).padStart(2, '0');
-      const ts = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} `
-               + `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-      sendCmd(`TIME ${ts}`);
+    function onBleData(event) {
+      const chunk = dec.decode(event.target.value);
+      rxLineBuf += chunk;
+      const lines = rxLineBuf.split(/\r?\n/);
+      rxLineBuf = lines.pop(); // conserva frammento incompleto
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        handleIncomingLine(line);
+      }
     }
 
-    function startLog() {
+    function handleIncomingLine(line) {
+      // Colore log
+      let cls = '';
+      if (line.startsWith('ERR:')) cls = 'err';
+      else if (line.startsWith('OK:') || line.startsWith('START ->') || line.startsWith('STOP ->')) cls = 'ok';
+      else if (line.startsWith('WARN:') || line.startsWith('INFO:')) cls = 'sys';
+      appendLog(line, cls);
+
+      // 1) Parsing STATUS
+      // Esempio: STATE: LOGGING TEST01.CSV | MODE: 2 | SHT3x(0x44): OK | N=42 | RTC: 2026-12-27 20:15:42
+      const stMatch = line.match(
+        /^STATE:\s*(IDLE|LOGGING)(?:\s+(\S+))?\s*\|\s*MODE:\s*(\d+)\s*\|\s*SHT3x\((0x[0-9A-Fa-f]+)\):\s*(OK|ERR)\s*\|\s*N=(\d+)\s*\|\s*RTC:\s*(.+)$/
+      );
+      if (stMatch) {
+        const state = stMatch[1];
+        const fname = stMatch[2] || '';
+        const mode = parseInt(stMatch[3], 10);
+        const addr = stMatch[4];
+        const sht = stMatch[5];
+        const count = stMatch[6];
+        const rtc = stMatch[7].trim();
+
+        isLogging = (state === 'LOGGING');
+        activeMode = mode;
+
+        const modeLabels = { 1: 'MODE 1 (30 s)', 2: 'MODE 2 (1 Hz)', 3: 'MODE 3 (10 Hz)' };
+        document.getElementById('stState').textContent = isLogging ? `LOGGING (${fname})` : 'IDLE';
+        document.getElementById('stMode').textContent = modeLabels[mode] || `MODE ${mode}`;
+        document.getElementById('stSht').textContent = `${sht} (${addr})`;
+        document.getElementById('stCount').textContent = count;
+        document.getElementById('stRtc').textContent = rtc;
+
+        const rtcBox = document.getElementById('stRtcBox');
+        const isYear2000 = rtc.startsWith('2000-') || rtc.startsWith('1970-');
+        rtcBox.classList.toggle('alert', isYear2000);
+        if (isYear2000) {
+          document.getElementById('stRtc').textContent = `${rtc}  (Non sincronizzato!)`;
+        }
+        updateUiState();
+        return;
+      }
+
+      // 2) Parsing telemetria live
+      // Esempio: 2026-12-27 20:15:42 | T=22.45 C | RH=51.30 %
+      const telMatch = line.match(/^(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})\s*\|\s*T=([-\d.]+)\s*C\s*\|\s*RH=([-\d.]+)\s*%/);
+      if (telMatch) {
+        const ts = telMatch[1];
+        const T = parseFloat(telMatch[2]);
+        const RH = parseFloat(telMatch[3]);
+        if (!Number.isNaN(T) && !Number.isNaN(RH)) {
+          updateTelemetry(T, RH, ts);
+        }
+        return;
+      }
+
+      // 3) Aggiornamenti stato da comandi rapidi
+      if (line.startsWith('START ->')) {
+        isLogging = true;
+        const fname = line.replace('START ->', '').trim();
+        document.getElementById('stState').textContent = `LOGGING (${fname})`;
+        document.getElementById('stCount').textContent = '0';
+        updateUiState();
+      } else if (line.startsWith('STOP ->')) {
+        isLogging = false;
+        document.getElementById('stState').textContent = 'IDLE';
+        const m = line.match(/Salvati\s+(\d+)/);
+        if (m) document.getElementById('stCount').textContent = m[1];
+        updateUiState();
+      } else if (line.startsWith('OK: MODE ')) {
+        const m = parseInt(line.replace('OK: MODE ', '').trim(), 10);
+        if (!Number.isNaN(m)) {
+          activeMode = m;
+          const modeLabels = { 1: 'MODE 1 (30 s)', 2: 'MODE 2 (1 Hz)', 3: 'MODE 3 (10 Hz)' };
+          document.getElementById('stMode').textContent = modeLabels[m] || `MODE ${m}`;
+          updateUiState();
+        }
+      } else if (line.startsWith('OK: Heater ON')) {
+        startHeaterCountdown(5);
+      } else if (line.startsWith('INFO: Heater OFF')) {
+        stopHeaterCountdown();
+      }
+    }
+
+    function updateTelemetry(T, RH, ts) {
+      document.getElementById('valT').textContent = `${T.toFixed(2)} °C`;
+      document.getElementById('valRH').textContent = `${RH.toFixed(2)} %`;
+      document.getElementById('stRtc').textContent = ts;
+      document.getElementById('stRtcBox').classList.toggle('alert', ts.startsWith('2000-') || ts.startsWith('1970-'));
+
+      // Punto di rugiada (Magnus-Tetens)
+      let tdStr = '-- °C';
+      if (RH > 0.1) {
+        const a = 17.625, b = 243.04;
+        const gamma = Math.log(RH / 100.0) + (a * T) / (b + T);
+        const Td = (b * gamma) / (a - gamma);
+        tdStr = `${Td.toFixed(2)} °C`;
+      }
+      document.getElementById('valTd').textContent = tdStr;
+
+      // Incrementa stima campioni live
+      const curN = parseInt(document.getElementById('stCount').textContent, 10);
+      if (!Number.isNaN(curN) && isLogging) {
+        document.getElementById('stCount').textContent = String(curN + 1);
+      }
+
+      seriesT.push(T);
+      seriesRH.push(RH);
+      if (seriesT.length > MAX_POINTS) {
+        seriesT.shift();
+        seriesRH.shift();
+      }
+      drawChart();
+    }
+
+    function clearChart() {
+      seriesT.length = 0;
+      seriesRH.length = 0;
+      drawChart();
+    }
+
+    function drawChart() {
+      const c = document.getElementById('chart');
+      const ctx = c.getContext('2d');
+      const w = c.width, h = c.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Griglia leggera
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 3; i++) {
+        const y = (h / 4) * i;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      if (seriesT.length < 2) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '13px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('In attesa di campioni live (MODE 1 o MODE 2)...', w / 2, h / 2 + 4);
+        return;
+      }
+
+      const padX = 12, padY = 18;
+      const plotW = w - padX * 2;
+      const plotH = h - padY * 2;
+
+      function plotLine(arr, color) {
+        let min = Math.min(...arr), max = Math.max(...arr);
+        if (max - min < 0.5) { min -= 0.25; max += 0.25; }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        arr.forEach((v, i) => {
+          const x = padX + (i / (arr.length - 1)) * plotW;
+          const y = padY + (1 - (v - min) / (max - min)) * plotH;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        return { min, max };
+      }
+
+      const rT = plotLine(seriesT, '#c2410c');
+      const rRH = plotLine(seriesRH, '#1d4ed8');
+
+      ctx.font = '11px ui-monospace, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#c2410c';
+      ctx.fillText(`T: ${rT.min.toFixed(1)}..${rT.max.toFixed(1)} °C`, 8, 13);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillText(`RH: ${rRH.min.toFixed(1)}..${rRH.max.toFixed(1)} %`, w - 8, 13);
+    }
+
+    // Invio accodato in blocchi da 20 byte
+    function sendCmd(cmd) {
+      if (!isConnected || !rxChar) return;
+      txQueue.push(cmd);
+      processQueue();
+    }
+
+    async function processQueue() {
+      if (txBusy || !txQueue.length || !rxChar) return;
+      txBusy = true;
+      const cmd = txQueue.shift();
+      appendLog(`> ${cmd}`, 'tx');
+
+      try {
+        const bytes = enc.encode(cmd + '\n');
+        for (let i = 0; i < bytes.length; i += 20) {
+          const chunk = bytes.slice(i, i + 20);
+          if (rxChar.properties.writeWithoutResponse) {
+            await rxChar.writeValueWithoutResponse(chunk);
+          } else {
+            await rxChar.writeValue(chunk);
+          }
+          await new Promise(r => setTimeout(r, 40));
+        }
+        await new Promise(r => setTimeout(r, 60));
+      } catch (err) {
+        appendLog(`[Errore invio] ${err.message}`, 'err');
+      } finally {
+        txBusy = false;
+        if (txQueue.length) processQueue();
+      }
+    }
+
+    // Azioni pulsanti
+    function selectMode(m) {
+      sendCmd(`MODE ${m}`);
+      sendCmd('STATUS');
+    }
+
+    function startLogging() {
       const name = document.getElementById('fileName').value.trim();
       sendCmd(name ? `START ${name}` : 'START');
+    }
+
+    function stopLogging() {
+      sendCmd('STOP');
+      setTimeout(() => sendCmd('STATUS'), 250);
+    }
+
+    function formatDateForArduino(d) {
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} `
+           + `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function syncTimeNow() {
+      const ts = formatDateForArduino(new Date());
+      sendCmd(`TIME ${ts}`);
+      sendCmd('STATUS');
+    }
+
+    function sendManualTime() {
+      const val = document.getElementById('manualTime').value;
+      if (!val) return;
+      const d = new Date(val);
+      if (Number.isNaN(d.getTime())) return;
+      sendCmd(`TIME ${formatDateForArduino(d)}`);
+      sendCmd('STATUS');
+    }
+
+    function triggerHeater() {
+      sendCmd('HEATER');
+    }
+
+    function startHeaterCountdown(sec) {
+      stopHeaterCountdown();
+      const btn = document.getElementById('btnHeater');
+      let rem = sec;
+      btn.textContent = `HEATER ON (${rem} s)`;
+      heaterTimer = setInterval(() => {
+        rem--;
+        if (rem <= 0) {
+          stopHeaterCountdown();
+        } else {
+          btn.textContent = `HEATER ON (${rem} s)`;
+        }
+      }, 1000);
+    }
+
+    function stopHeaterCountdown() {
+      if (heaterTimer) {
+        clearInterval(heaterTimer);
+        heaterTimer = null;
+      }
+      document.getElementById('btnHeater').textContent = 'HEATER (Test 5 s)';
+    }
+
+    function sendRawInput() {
+      const inp = document.getElementById('rawCmd');
+      const cmd = inp.value.trim();
+      if (!cmd) return;
+      sendCmd(cmd);
+      inp.value = '';
     }
   </script>
 </body>
